@@ -1,0 +1,9 @@
+# Local research, captures, third-party APKs, firmware, logs, keystore
+work/
+outputs/
+.codex-attachments/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.ap_

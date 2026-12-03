@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.codex.fordnavdisplay'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'dev.codex.fordnavdisplay'
+        minSdk 26
+        targetSdk 35
+        versionCode 10
+        versionName '0.5.5'
+    }
+}
