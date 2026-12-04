@@ -209,16 +209,11 @@ public final class NavNotificationListener extends NotificationListenerService {
 
     private final SharedPreferences.OnSharedPreferenceChangeListener prefChanged = (p, key) -> {
         if ("enabled".equals(key)) {
-            if (isEnabled(this)) refreshSyncBluetooth(); else {
-                deactivate();
-                SpeedLocationService.stop(this);
-            }
+            if (isEnabled(this)) refreshSyncBluetooth(); else deactivate();
         } else if ("profile".equals(key) && navSession != null) {
             applyMetadata();
         } else if ("map_source".equals(key) && navSession != null) {
             applyNavigationMetadata();
-        } else if ("speed_mph".equals(key) && navSession != null) {
-            applyMetadata();
         }
     };
 
@@ -929,7 +924,6 @@ public final class NavNotificationListener extends NotificationListenerService {
         boolean previous = state.getBoolean("sync_connected", false);
         String previousName = state.getString("sync_device", "");
         state.edit().putBoolean("sync_connected", connected).putString("sync_device", deviceName).apply();
-        SpeedLocationService.syncConnectionChanged(this, connected);
         if (previous != connected || !previousName.equals(deviceName)) {
             DiagnosticLog.info(this, "sync_bluetooth_connection_changed",
                     "connected=" + connected + (deviceName.isEmpty() ? "" : " device=" + deviceName));
@@ -978,7 +972,7 @@ public final class NavNotificationListener extends NotificationListenerService {
             String road = current.getString("navigation_artist", "");
             String artist = "none".equals(current.getString("navigation_source", "none"))
                     ? NavigationFormatter.rightAlign(road)
-                    : NavigationFormatter.withSpeed(road, current.getString("speed_mph", ""));
+                    : NavigationFormatter.fitField(road);
             metadata.putString(MediaMetadata.METADATA_KEY_TITLE, current.getString("navigation_title", ""))
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                     // Ford's second display page shows album (row 1) and genre (row 2).

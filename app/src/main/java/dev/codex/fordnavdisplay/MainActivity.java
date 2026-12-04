@@ -44,11 +44,10 @@ public final class MainActivity extends Activity {
     private static final int PEACH = Color.rgb(250, 179, 135);
     private static final int ACCENT = MAUVE;
     private static final int REQUEST_BLUETOOTH_CONNECT = 704;
-    private static final int REQUEST_LOCATION_SPEED = 705;
     private static final String[] SOURCE_IDS = {"auto", "vela", "google"};
 
     private TextView previewTitle, previewRoad, statusLine;
-    private TextView syncValue, accessValue, speedValue, sessionValue, mapEventValue;
+    private TextView syncValue, accessValue, sessionValue, mapEventValue;
     private TextView mainSwitchLabel, testToggleValue;
     private Switch mainSwitch;
     private LinearLayout mainSwitchRow, testPanel;
@@ -56,7 +55,6 @@ public final class MainActivity extends Activity {
     private int lcdInnerWidth;
     private boolean showPage2;
     private boolean pendingEnableAfterBluetoothPermission;
-    private boolean pendingEnableAfterLocationPermission;
     private String pendingMapSource;
     private android.content.SharedPreferences observedPrefs;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener liveStatusListener =
@@ -198,7 +196,6 @@ public final class MainActivity extends Activity {
         syncValue = statusRow(page, "SYNC Bluetooth", null);
         accessValue = statusRow(page, "Notification access",
                 () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        speedValue = statusRow(page, "GPS speed", () -> requestLocationForSpeed(null));
         sessionValue = statusRow(page, "Music", null);
         mapEventValue = statusRow(page, "Last map event", null);
         TextView log = statusRow(page, "Drive log", this::showDiagnostics);
@@ -307,11 +304,10 @@ public final class MainActivity extends Activity {
         }
         if (enabled) {
             NavNotificationListener.setEnabled(this, false);
-            SpeedLocationService.stop(this);
             DiagnosticLog.info(this, "display_disabled", "from main action");
         } else {
             if (!requestBluetoothPermission(null)) return;
-            if (!requestLocationForSpeed(null)) return;
+            enableDisplay(null);
             DiagnosticLog.info(this, "display_enabled", "source=" + getSharedPreferences(NavNotificationListener.PREFS, MODE_PRIVATE).getString("map_source", "auto"));
         }
         refresh();
@@ -369,10 +365,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (NavNotificationListener.isEnabled(this)) {
-            if (SpeedLocationService.hasLocationPermission(this)) SpeedLocationService.ensureStarted(this);
-            else SpeedLocationService.stop(this);
-        }
         if (observedPrefs == null) {
             observedPrefs = getSharedPreferences(NavNotificationListener.PREFS, MODE_PRIVATE);
             observedPrefs.registerOnSharedPreferenceChangeListener(liveStatusListener);
@@ -405,9 +397,6 @@ public final class MainActivity extends Activity {
         boolean androidAutoConnected = p.getBoolean("android_auto_connected", false);
         boolean sessionActive = Boolean.parseBoolean(p.getString("session_active", "false"));
         String syncStatus = p.getString("sync_status", syncConnected ? "Connected" : "Not connected");
-        String speedMph = p.getString("speed_mph", "");
-        String speedStatus = p.getString("speed_status", SpeedLocationService.hasLocationPermission(this)
-                ? "Waiting for GPS" : "Tap to allow location");
         boolean allFieldsTest = "all_fields".equals(profile);
         boolean testProfile = !"navigation".equals(profile);
 
@@ -421,7 +410,7 @@ public final class MainActivity extends Activity {
         previewTitle.setText(nonEmpty(allFieldsTest ? "TEST TITLE" : currentTitle));
         previewRoad.setText(nonEmpty(allFieldsTest ? NavigationFormatter.rightAlign("TEST ARTIST")
                 : "none".equals(mapSource) ? NavigationFormatter.rightAlign(currentRoad)
-                : NavigationFormatter.withSpeed(currentRoad, speedMph)));
+                : NavigationFormatter.fitField(currentRoad)));
         if (showPage2) {
             previewTitle.setText(nonEmpty(allFieldsTest ? "TEST ALBUM" : p.getString("navigation_album", "")));
             previewRoad.setText(nonEmpty(allFieldsTest ? "TEST GENRE" : p.getString("navigation_genre", "")));
@@ -449,7 +438,6 @@ public final class MainActivity extends Activity {
         syncValue.setText(syncStatus);
         accessValue.setText(access ? "Granted" : "Tap to grant");
         accessValue.setTextColor(access ? SUBTEXT : PEACH);
-        speedValue.setText(speedMph.isEmpty() ? speedStatus : speedMph + " mph");
         boolean noMusicSession = "none".equals(musicPackage) || "none".equalsIgnoreCase(musicState)
                 || "unknown".equalsIgnoreCase(musicState) || musicState.toLowerCase(java.util.Locale.US).contains("no active music session");
         sessionValue.setText(noMusicSession ? "Nothing playing" : shortPackage(musicPackage) + " · " + musicState);
@@ -475,21 +463,9 @@ public final class MainActivity extends Activity {
 
     private void setMapSource(String source) {
         if (!requestBluetoothPermission(source)) return;
-        if (!requestLocationForSpeed(source)) return;
+        enableDisplay(source);
         DiagnosticLog.info(this, "map_source_selected", source);
         refresh();
-    }
-
-    private boolean requestLocationForSpeed(String source) {
-        if (SpeedLocationService.hasLocationPermission(this)) {
-            enableDisplay(source);
-            return true;
-        }
-        pendingEnableAfterLocationPermission = true;
-        pendingMapSource = source;
-        requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_LOCATION_SPEED);
-        return false;
     }
 
     private boolean requestBluetoothPermission(String source) {
@@ -508,26 +484,15 @@ public final class MainActivity extends Activity {
         editor.apply();
         NavNotificationListener.setEnabled(this, true);
         NavNotificationListener.refreshBluetoothPermissionState(this);
-        if (SpeedLocationService.hasLocationPermission(this)) SpeedLocationService.ensureStarted(this);
-        else SpeedLocationService.stop(this);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_LOCATION_SPEED && pendingEnableAfterLocationPermission) {
-            pendingEnableAfterLocationPermission = false;
-            enableDisplay(pendingMapSource);
-            if (!SpeedLocationService.hasLocationPermission(this)) {
-                Toast.makeText(this, "Navigation is on. Allow location to show speed.", Toast.LENGTH_LONG).show();
-            }
-            pendingMapSource = null;
-            refresh();
-            return;
-        }
         if (requestCode != REQUEST_BLUETOOTH_CONNECT || !pendingEnableAfterBluetoothPermission) return;
         pendingEnableAfterBluetoothPermission = false;
         if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestLocationForSpeed(pendingMapSource);
+            enableDisplay(pendingMapSource);
+            pendingMapSource = null;
         } else {
             Toast.makeText(this, "Bluetooth access is needed to detect SYNC.", Toast.LENGTH_LONG).show();
             pendingMapSource = null;

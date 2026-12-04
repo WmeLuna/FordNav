@@ -58,32 +58,6 @@ final class NavigationFormatter {
         return new String[]{fitRadioField(line1), fitRadioField(line2)};
     }
 
-    /** Adds a right-aligned numeric speed field without exceeding Ford's 19-cell row. */
-    static String withSpeed(String instruction, String speedMph) {
-        String left = fitRadioField(instruction == null ? "" : instruction);
-        if (speedMph == null || !speedMph.matches("\\d{1,3}")) return left;
-        String speed = speedMph;
-        int speedStart = MAX_FIELD_CHARS - speed.length();
-        if (left.length() + 1 <= speedStart) {
-            return left + repeat(' ', speedStart - left.length()) + speed;
-        }
-
-        String separator = " | ";
-        int leftLimit = MAX_FIELD_CHARS - speed.length() - separator.length();
-        String clipped;
-        Matcher arrow = Pattern.compile("\\s+([<>^v])$").matcher(left);
-        if (arrow.find() && leftLimit >= 2) {
-            String prefix = fitRadioField(left.substring(0, arrow.start()), leftLimit - 2);
-            clipped = prefix.isEmpty() ? arrow.group(1) : prefix + " " + arrow.group(1);
-        } else if (left.endsWith("U-TURN") && leftLimit >= 6) {
-            clipped = "U-TURN";
-        } else {
-            clipped = fitRadioField(left, leftLimit);
-        }
-        String prefix = clipped + separator;
-        return prefix + repeat(' ', Math.max(0, MAX_FIELD_CHARS - prefix.length() - speed.length())) + speed;
-    }
-
     /** Pads a short no-route artist to the right edge of Ford's 19-cell row. */
     static String rightAlign(String value) {
         String field = fitRadioField(value == null ? "" : value);

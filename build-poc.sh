@@ -21,7 +21,7 @@ rm -f "$OUT/resources.zip" "$OUT/resources.ap_" "$OUT/poc-unsigned.apk"
   -I "$PLATFORM" \
   --java "$GEN" \
   --min-sdk-version 26 --target-sdk-version 35 \
-  --version-code 14 --version-name 0.6.0 \
+  --version-code 15 --version-name 0.6.1 \
   --package-id 0x7f \
   --auto-add-overlay \
   --rename-manifest-package dev.codex.fordnavdisplay
